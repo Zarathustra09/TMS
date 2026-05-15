@@ -1,0 +1,80 @@
+version: "3.9"
+
+services:
+    app:
+        build:
+            context: .
+            dockerfile: Dockerfile
+        container_name: tms-app
+        restart: unless-stopped
+        ports:
+            - "${APP_PORT:-8000}:80"
+        depends_on:
+            db:
+                condition: service_healthy
+        volumes:
+            - .:/var/www/html
+            - tms-vendor:/var/www/html/vendor
+        environment:
+            APP_ENV: ${APP_ENV:-local}
+            APP_DEBUG: ${APP_DEBUG:-true}
+            APP_URL: ${APP_URL:-http://localhost:8000}
+            ASSET_URL: ${ASSET_URL:-}
+            VITE_ASSET_URL: ${VITE_ASSET_URL:-}
+            DB_CONNECTION: mysql
+            DB_HOST: db
+            DB_PORT: 3306
+            DB_DATABASE: ${DB_DATABASE:-tms}
+            DB_USERNAME: ${DB_USERNAME:-tms}
+            DB_PASSWORD: ${DB_PASSWORD:-secret}
+            QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
+            SESSION_DRIVER: ${SESSION_DRIVER:-database}
+            CACHE_STORE: ${CACHE_STORE:-database}
+
+    queue:
+        build:
+            context: .
+            dockerfile: Dockerfile
+        container_name: tms-queue
+        restart: unless-stopped
+        depends_on:
+            db:
+                condition: service_healthy
+        volumes:
+            - .:/var/www/html
+            - tms-vendor:/var/www/html/vendor
+        environment:
+            APP_ENV: ${APP_ENV:-local}
+            APP_DEBUG: ${APP_DEBUG:-true}
+            DB_CONNECTION: mysql
+            DB_HOST: db
+            DB_PORT: 3306
+            DB_DATABASE: ${DB_DATABASE:-tms}
+            DB_USERNAME: ${DB_USERNAME:-tms}
+            DB_PASSWORD: ${DB_PASSWORD:-secret}
+            QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
+        command: php artisan queue:work --queue=${QUEUE_WORKER_QUEUE:-default} --sleep=1 --tries=3 --timeout=120
+
+    db:
+        image: mysql:8.4
+        container_name: tms-db
+        restart: unless-stopped
+        environment:
+            MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootsecret}
+            MYSQL_DATABASE: ${DB_DATABASE:-tms}
+            MYSQL_USER: ${DB_USERNAME:-tms}
+            MYSQL_PASSWORD: ${DB_PASSWORD:-secret}
+        ports:
+            - "${DB_FORWARD_PORT:-3306}:3306"
+        volumes:
+            - tms-dbdata:/var/lib/mysql
+        healthcheck:
+            test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${DB_ROOT_PASSWORD:-rootsecret}"]
+            interval: 10s
+            timeout: 5s
+            retries: 10
+            start_period: 20s
+
+volumes:
+    tms-dbdata:
+    tms-vendor:
